@@ -101,6 +101,12 @@ function invalidRange(low, high, label) {
   return "";
 }
 const answer = (s) => '<p class="answer">' + s + "</p>";
+function metrics(first, second, city = "") {
+  const card = ([value, label]) =>
+    `<span class="metric"><strong>${value}</strong> ${label}</span>`;
+  const name = city ? `<span class="city-name">${city}</span>` : "";
+  return `<p class="answer metrics">${name}${card(first)}<span class="sr-only"> · </span>${card(second)}</p>`;
+}
 const descending = (a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity);
 function leaders(rows, format, low = false) {
   const sorted = rows.filter((r) => r.v != null).sort(descending);
@@ -438,7 +444,7 @@ function build(all) {
     for (const [name, m] of Object.entries(markers)) {
       const selected = name === val("city");
       m.setStyle({
-        fillColor: selected ? "#e1642c" : "#08685e",
+        fillColor: selected ? "var(--mark)" : "var(--marker)",
         weight: selected ? 3 : 2,
       }).setRadius(selected ? 10 : 7);
       if (selected) m.bringToFront();
@@ -460,9 +466,7 @@ function build(all) {
       ? answer(
           "No sales match these filters. Widen the price or distance range, or choose Reset filters.",
         )
-      : answer(
-          fmt(rows.length) + " sales · " + money(median(rows)) + " median",
-        ) +
+      : metrics([fmt(rows.length), "sales"], [money(median(rows)), "median"]) +
         chart(data, money, "Median sale price by city ($)") +
         "<table><caption>Sales by city · select a heading to sort</caption><thead><tr>" +
         Object.entries({ name: "City", n: "Sales", v: "Median" })
@@ -500,14 +504,10 @@ function build(all) {
     if (el("explore").contains(el(id))) explore();
     if (["left", "right"].includes(id)) {
       const r = prices.find((r) => r.name === val(id));
-      el(id + "Stats").innerHTML = answer(
-        '<span class="city-name">' +
-          r.name +
-          "</span>" +
-          money(r.v) +
-          " median<br>" +
-          fmt(r.n) +
-          " sales",
+      el(id + "Stats").innerHTML = metrics(
+        [money(r.v), "median"],
+        [fmt(r.n), "sales"],
+        r.name,
       );
     }
     if (id === "exact" || ["floor", "cap"].includes(id)) {
@@ -599,11 +599,9 @@ function build(all) {
         }),
       );
       el("ten").innerHTML =
-        answer(
-          rows.length
-            ? fmt(rows.length) + " sales · " + fmt(m, 2) + " miles median"
-            : "0 sales. Try a higher budget or fewer bedrooms.",
-        ) +
+        (rows.length
+          ? metrics([fmt(rows.length), "sales"], [fmt(m, 2), "miles median"])
+          : answer("0 sales. Try a higher budget or fewer bedrooms.")) +
         (rows.length
           ? chart(
               bins,
@@ -652,7 +650,7 @@ function build(all) {
       const p = [median(rows, "lat"), median(rows, "lon")];
       markers[name] = L.circleMarker(p, {
         radius: 7,
-        color: "white",
+        color: "var(--card)",
         weight: 2,
         fillOpacity: 1,
       })
