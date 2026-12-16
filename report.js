@@ -76,7 +76,7 @@ const section = (id, title, body) =>
   '<section class="chart-wrap" id="' +
   id +
   '"><h2>' +
-  title +
+  title.replace(/^(Q\d+) · /, '<span class="number">$1</span>') +
   "</h2>" +
   body +
   "</section>";
@@ -568,3 +568,15 @@ function insight(city, a, b) {
  <p>The records alone cannot tell us whether a high price reflects a luxury property or a reporting error. I kept both versions for the ranking comparison in Q3 so readers can see which cities move when the same limits apply everywhere. The filtered figures describe a narrower slice of the market and should not be used to estimate total transaction volume.</p>
  <h3>P2 · Working with a coding agent</h3><!-- Add personal reflection before submission. -->`;
 }
+
+// Keep the contents available alongside the report or as a compact mobile menu.
+const contents = document.querySelector("nav details");
+const compact = matchMedia("(max-width: 960px)");
+function fitContents() {
+  contents.open = !compact.matches;
+}
+fitContents();
+compact.addEventListener("change", fitContents);
+contents.addEventListener("click", (event) => {
+  if (compact.matches && event.target.closest("a")) contents.open = false;
+});
