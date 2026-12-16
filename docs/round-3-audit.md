@@ -26,7 +26,7 @@ Each question has a written answer and chart. Q1–Q6 remain independent of filt
 - [x] Q9 · All twelve months, including zeros, with peak months identified.
 - [x] Q10 · Campus, inclusive budget and minimum bedrooms, count and median straight-line miles. The price ceiling still applies to an $8 million budget.
 - [x] P1 · The Athens table and discussion compare means and medians before and after filtering. The scoped mean is $455,639 and the median remains $370,000.
-- [ ] P2 · The author still needs to write 150–300 words about the coding-agent experience, a specific example, comparison with pandas or SQL in Jupyter and a preference.
+- [x] P2 · The author’s 220-word reflection compares Codex with pandas and SQL in Jupyter, describes a publishing issue and explains a preference.
 
 | Question | Default | Alternate A | Alternate B |
 |---|---|---|---|
