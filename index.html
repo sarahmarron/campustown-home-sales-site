@@ -7,7 +7,7 @@
       name="description"
       content="Median home sale prices across 18 college towns and 11 campuses, calculated from 35,442 recorded sales."
     />
-    <title>Home prices around college towns</title>
+    <title>College-town home sales | Prices, market time and taxes</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="leaflet.css" />
     <link rel="stylesheet" href="report.css" />
@@ -15,6 +15,7 @@
     <script defer src="papa.min.js"></script>
   </head>
   <body>
+    <a class="skip" href="#report">Skip to sales report</a>
     <header id="top">
       <div class="mast">
         <a href="#top" class="brand"
@@ -66,7 +67,15 @@
           </details>
         </nav>
         <div class="content">
-          <div id="report">Loading sales…</div>
+          <div id="report" tabindex="-1">
+            <p class="notice" role="status">
+              Loading sales and calculating market comparisons…
+            </p>
+          </div>
+          <noscript
+            >Enable JavaScript to explore sales or use the dataset link
+            below.</noscript
+          >
           <footer id="methods">
             <h2>Data and methods</h2>
             <p>

@@ -28,12 +28,12 @@ function theme(dark) {
 theme(query.get("mode") === "dark");
 el("theme").onclick = () => {
   theme(!document.body.classList.contains("dark"));
-  save();
+  if (el("city")) save();
 };
 function save() {
   const p = new URLSearchParams();
   document
-    .querySelectorAll("select,input")
+    .querySelectorAll("select,input:not([type=range])")
     .forEach((x) => p.set(x.id, x.value));
   if (document.body.classList.contains("dark")) p.set("mode", "dark");
   history.replaceState(null, "", "?" + p + location.hash);
@@ -47,6 +47,8 @@ window.addEventListener("DOMContentLoaded", async () => {
       skipEmptyLines: true,
     });
     if (raw.errors.length) throw Error(raw.errors[0].message);
+    if (!raw.data.length || !raw.meta.fields.includes("listing_id"))
+      throw Error("Missing sales data");
     build(
       raw.data.map((r) => ({
         city: r.city + ", " + r.state,
@@ -69,11 +71,13 @@ window.addEventListener("DOMContentLoaded", async () => {
     );
   } catch (e) {
     console.error(e);
-    el("report").textContent = "Could not load sales. Please refresh to retry.";
+    el("report").innerHTML =
+      '<div class="notice" role="alert"><p>We couldn’t load the sales report. Check your connection and try again. The data download is available under Data and methods.</p><button id="retry">Reload report</button></div>';
+    el("retry").onclick = () => location.reload();
   }
 });
 const section = (id, title, body) =>
-  '<section class="chart-wrap" id="' +
+  '<section class="chart-wrap" tabindex="-1" id="' +
   id +
   '"><h2>' +
   title.replace(/^(Q\d+) · /, '<span class="number">$1</span>') +
@@ -87,7 +91,15 @@ const input = (id, label, v, attrs = 'type="number" min="0" step="any"') =>
   `<label>${label}<input id="${id}" value="${v}" ${attrs}></label>`;
 const val = (id) => el(id).value,
   num = (id) => el(id).valueAsNumber;
-const empty = "No matching sales. Try broader settings.";
+const empty =
+  "No matching sales. Try a different bedroom count or a wider price range.";
+function invalidRange(low, high, label) {
+  if (!Number.isFinite(num(low)) || !Number.isFinite(num(high)))
+    return "Enter both " + label + " limits.";
+  if (num(low) > num(high))
+    return "The minimum " + label + " cannot exceed the maximum.";
+  return "";
+}
 const answer = (s) => '<p class="answer">' + s + "</p>";
 const descending = (a, b) => (b.v ?? -Infinity) - (a.v ?? -Infinity);
 function leaders(rows, format, low = false) {
@@ -211,12 +223,12 @@ function build(all) {
   const range =
     'min="0" max="' + Math.max(...all.map((r) => r.distance)) + '" step="0.1"';
   const any = (id, label, list) => select(id, label, ["Any", ...list]);
-  const live = (id) => '<div aria-live="polite" id="' + id + '"></div>';
+  const live = (id) => '<div id="' + id + '"></div>';
   el("report").innerHTML =
     section(
       "explore",
       "Explore sales",
-      '<p>Select a city marker or use the filters. These settings affect only this section. Copy the page URL to share your selections.</p><div id="map" role="region" aria-label="City sales map"></div>' +
+      '<p>Select a marker or choose a city below. These filters affect only Explore sales. Copy the page address to share your settings. <span id="map-note" role="status"></span></p><div id="map" role="region" aria-label="City sales map"></div>' +
         controls(
           any("city", "City", cities) +
             any("year", "Sale year", years) +
@@ -405,6 +417,11 @@ function build(all) {
   });
   let sort = "n",
     dir = -1;
+  // Announce just the summary, without reading every chart row on each edit.
+  const status = document.createElement("span");
+  status.className = "sr-only";
+  status.setAttribute("role", "status");
+  document.body.append(status);
   const markers = {};
   function explore() {
     for (const id of ["from", "to"]) el(id + "Slide").value = val(id);
@@ -426,6 +443,13 @@ function build(all) {
       }).setRadius(selected ? 10 : 7);
       if (selected) m.bringToFront();
     }
+    const problem =
+      invalidRange("min", "max", "price") ||
+      invalidRange("from", "to", "distance");
+    if (problem) {
+      el("results").innerHTML = answer(problem);
+      return;
+    }
     const data = group(rows).filter((r) => r.n);
     data.sort(
       (a, b) =>
@@ -433,7 +457,9 @@ function build(all) {
         (sort === "name" ? a.name.localeCompare(b.name) : a[sort] - b[sort]),
     );
     el("results").innerHTML = !rows.length
-      ? answer(empty)
+      ? answer(
+          "No sales match these filters. Widen the price or distance range, or choose Reset filters.",
+        )
       : answer(
           fmt(rows.length) + " sales · " + money(median(rows)) + " median",
         ) +
@@ -487,6 +513,15 @@ function build(all) {
     if (id === "exact" || ["floor", "cap"].includes(id)) {
       const price = id === "exact",
         format = price ? money : days;
+      const error = price
+        ? !Number.isInteger(num(id)) || num(id) < 0
+          ? "Enter a whole bedroom count of zero or more."
+          : ""
+        : invalidRange("floor", "cap", "price");
+      if (error) {
+        el(price ? "seven" : "eight").innerHTML = answer(error);
+        return;
+      }
       const rows = valid.filter((r) =>
         price
           ? r.beds === num(id)
@@ -538,6 +573,16 @@ function build(all) {
         );
     }
     if (["area", "budget", "minimum"].includes(id)) {
+      if (
+        !Number.isFinite(num("budget")) ||
+        !Number.isInteger(num("minimum")) ||
+        num("minimum") < 0
+      ) {
+        el("ten").innerHTML = answer(
+          "Enter a budget and a whole minimum bedroom count of zero or more.",
+        );
+        return;
+      }
       const rows = valid.filter(
         (r) =>
           r.campus === val("area") &&
@@ -557,7 +602,7 @@ function build(all) {
         answer(
           rows.length
             ? fmt(rows.length) + " sales · " + fmt(m, 2) + " miles median"
-            : "0 sales. " + empty,
+            : "0 sales. Try a higher budget or fewer bedrooms.",
         ) +
         (rows.length
           ? chart(
@@ -583,16 +628,25 @@ function build(all) {
     (x) =>
       (x.oninput = () => {
         update(x.id);
+        const scope = x.closest(".compare > div") || x.closest("section");
+        status.textContent = scope.querySelector(".answer")?.textContent || "";
         save();
       }),
   );
   ["city", "left", "right", "exact", "floor", "town", "area"].forEach(update);
   if (window.L) {
     const map = L.map("map", { scrollWheelZoom: false });
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution:
-        '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
+    const tiles = L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution:
+          '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      },
+    ).addTo(map);
+    tiles.on("tileerror", () => {
+      el("map-note").textContent =
+        "Some map tiles are unavailable. The City filter still works.";
+    });
     const points = cities.map((name) => {
       const rows = all.filter((r) => r.city === name);
       const p = [median(rows, "lat"), median(rows, "lon")];
@@ -634,6 +688,9 @@ function build(all) {
         : map.setView(markers[val("city")].getLatLng(), 11),
     );
     explore();
+  } else {
+    el("map").textContent =
+      "The map is unavailable. Use the City filter to select a market.";
   }
   if (location.hash) el(location.hash.slice(1))?.scrollIntoView();
 }
@@ -655,7 +712,10 @@ function fitContents() {
 fitContents();
 compact.addEventListener("change", fitContents);
 contents.addEventListener("click", (event) => {
-  if (compact.matches && event.target.closest("a")) contents.open = false;
+  const link = event.target.closest("a");
+  if (!link) return;
+  if (compact.matches) contents.open = false;
+  el(link.hash.slice(1))?.focus({ preventScroll: true });
 });
 
 // One floating label serves all charts, including rows rebuilt by filters.
@@ -680,7 +740,11 @@ function showRow(row) {
   const y = box.top - tip.offsetHeight - 8;
   tip.style.left =
     Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + "px";
-  tip.style.top = (y < 60 ? box.bottom + 8 : y) + "px";
+  tip.style.top =
+    Math.max(
+      4,
+      Math.min(innerHeight - tip.offsetHeight - 4, y < 60 ? box.bottom + 8 : y),
+    ) + "px";
 }
 const hideTip = () => (tip.hidden = true);
 for (const event of ["focusin", "pointerover", "click"]) {
@@ -705,7 +769,13 @@ window.addEventListener(
   true,
 );
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") hideTip();
+  if (e.key === "Escape") {
+    hideTip();
+    if (compact.matches && contents.open) {
+      contents.open = false;
+      contents.querySelector("summary").focus();
+    }
+  }
   const row = e.target.closest(".bar-row");
   if (!row || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
   e.preventDefault();
@@ -716,6 +786,6 @@ document.addEventListener("keydown", (e) => {
     next.tabIndex = 0;
     next.focus({ preventScroll: true });
     next.scrollIntoView({ block: "nearest" });
-    requestAnimationFrame(() => showRow(next));
+    showRow(next);
   }
 });
