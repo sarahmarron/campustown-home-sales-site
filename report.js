@@ -103,14 +103,26 @@ function leaders(rows, format, low = false) {
       .join(", ") || empty
   );
 }
-function chart(rows, format, title, type = "bar") {
+function chart(
+  rows,
+  format,
+  title,
+  category = "City",
+  metric = "Median price",
+  type = "bar",
+) {
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.v)));
+  const signed = type === "signed";
+  const ticks = !rows.some((r) => r.v != null)
+    ? []
+    : signed
+      ? [format(-max), "0", format(max)]
+      : ["0", format(max)];
+  const axis = `<div class="axis"><span>${category}</span><span class="scale">${ticks.map((t) => "<span>" + t + "</span>").join("")}</span><span>${metric}</span></div>`;
   return (
-    "<h3>" +
-    title +
-    '</h3><div class="chart">' +
+    `<h3>${title}</h3>${axis}<div class="chart ${type}-chart" role="group" aria-label="${title}">` +
     rows
-      .map((r) => {
+      .map((r, index) => {
         const width = (100 * Math.abs(r.v)) / max;
         const style =
           type === "dot"
@@ -122,7 +134,7 @@ function chart(rows, format, title, type = "bar") {
                 width / 2 +
                 "%"
               : "width:" + width + "%";
-        return `<div class="bar-row ${r.hit ? "hit" : ""}"><span>${r.name}</span><div class="track">${r.v == null ? "" : `<div class="bar ${type}" style="${style}"></div>`}</div><span class="amount">${r.label ?? format(r.v)}</span></div>`;
+        return `<div tabindex="${index === 0 ? 0 : -1}" class="bar-row ${r.hit ? "hit" : ""}"><span>${r.name}</span><div class="track">${r.v == null ? "" : `<div class="bar ${type}" style="${style}"></div>`}</div><span class="amount">${r.label ?? format(r.v)}</span></div>`;
       })
       .join("") +
     "</div>"
@@ -183,6 +195,9 @@ function build(all) {
     const annual = (y) => median(a.filter((r) => r.year === y));
     return (100 * (annual("2025") - annual("2024"))) / annual("2024");
   }).sort(descending);
+  changes.forEach((r) => {
+    if (r.v < 0) r.hit = true;
+  });
   const speed = group(
     valid.filter((r) => r.dom != null),
     "campus",
@@ -201,7 +216,7 @@ function build(all) {
     section(
       "explore",
       "Explore sales",
-      '<p>Select a city marker or use the filters. These settings affect only this section. Copy the page URL to share your selections.</p><div id="map"></div>' +
+      '<p>Select a city marker or use the filters. These settings affect only this section. Copy the page URL to share your selections.</p><div id="map" role="region" aria-label="City sales map"></div>' +
         controls(
           any("city", "City", cities) +
             any("year", "Sale year", years) +
@@ -260,7 +275,14 @@ function build(all) {
         "<p>A sale of " +
         money(Math.max(...before.map((r) => r.price))) +
         " pulls the mean upward. The median depends on the middle sales and barely responds to the size of that outlier.</p>" +
-        chart(gaps, pct, "All sales by city · mean / median · gap (%)", "dot"),
+        chart(
+          gaps,
+          pct,
+          "Mean above median · all sales (mean / median · gap)",
+          "City",
+          "Gap (%)",
+          "dot",
+        ),
     ) +
     section(
       "q3",
@@ -275,6 +297,8 @@ function build(all) {
           moves,
           String,
           "Mean price rank by city · all → in scope (1 is highest, gains right)",
+          "City",
+          "Rank change",
           "signed",
         ),
     ) +
@@ -294,6 +318,8 @@ function build(all) {
           changes,
           pct,
           "Median price change by campus · 2024 to 2025 (%)",
+          "Campus",
+          "Change (%)",
           "signed",
         ),
     ) +
@@ -305,7 +331,15 @@ function build(all) {
           leaders(speed, days, true) +
           ". Slowest — " +
           leaders(speed, days),
-      ) + chart(speed, days, "Median days on market by campus", "dot"),
+      ) +
+        chart(
+          speed,
+          days,
+          "Median days on market by campus",
+          "Campus",
+          "Median days",
+          "dot",
+        ),
     ) +
     section(
       "q6",
@@ -315,7 +349,14 @@ function build(all) {
           leaders(tax, pct) +
           ". Lowest — " +
           leaders(tax, pct, true),
-      ) + chart(tax, pct, "Total annual tax / total sale price by campus (%)"),
+      ) +
+        chart(
+          tax,
+          pct,
+          "Total annual tax / total sale price by campus (%)",
+          "Campus",
+          "Tax share (%)",
+        ),
     ) +
     section(
       "q7",
@@ -377,8 +418,14 @@ function build(all) {
         r.distance >= num("from") &&
         r.distance <= num("to"),
     );
-    for (const [name, m] of Object.entries(markers))
-      m.setStyle({ fillColor: name === val("city") ? "#fc763a" : "#167261" });
+    for (const [name, m] of Object.entries(markers)) {
+      const selected = name === val("city");
+      m.setStyle({
+        fillColor: selected ? "#e1642c" : "#08685e",
+        weight: selected ? 3 : 2,
+      }).setRadius(selected ? 10 : 7);
+      if (selected) m.bringToFront();
+    }
     const data = group(rows).filter((r) => r.n);
     data.sort(
       (a, b) =>
@@ -391,11 +438,11 @@ function build(all) {
           fmt(rows.length) + " sales · " + money(median(rows)) + " median",
         ) +
         chart(data, money, "Median sale price by city ($)") +
-        "<table><thead><tr>" +
+        "<table><caption>Sales by city · select a heading to sort</caption><thead><tr>" +
         Object.entries({ name: "City", n: "Sales", v: "Median" })
           .map(
             ([k, title]) =>
-              `<th aria-sort="${sort !== k ? "none" : dir === 1 ? "ascending" : "descending"}"><button data-sort="${k}">${title} <svg viewBox="0 0 12 14"><path d="${sort !== k || dir === 1 ? "M1 6L6 1L11 6Z" : ""}${sort !== k || dir === -1 ? "M1 8L6 13L11 8Z" : ""}"/></svg></button></th>`,
+              `<th aria-sort="${sort !== k ? "none" : dir === 1 ? "ascending" : "descending"}"><button data-sort="${k}">${title} <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${sort !== k ? "M4 6l4-4 4 4M4 10l4 4 4-4" : dir === 1 ? "M8 14V2M3 7l5-5 5 5" : "M8 2v12M3 9l5 5 5-5"}"/></svg></button></th>`,
           )
           .join("") +
         "</tr></thead><tbody>" +
@@ -428,7 +475,13 @@ function build(all) {
     if (["left", "right"].includes(id)) {
       const r = prices.find((r) => r.name === val(id));
       el(id + "Stats").innerHTML = answer(
-        money(r.v) + " median<br>" + fmt(r.n) + " sales",
+        '<span class="city-name">' +
+          r.name +
+          "</span>" +
+          money(r.v) +
+          " median<br>" +
+          fmt(r.n) +
+          " sales",
       );
     }
     if (id === "exact" || ["floor", "cap"].includes(id)) {
@@ -454,7 +507,9 @@ function build(all) {
           format,
           price
             ? "City median price ($) and sales"
-            : "City median days and dated sales",
+            : "Median days on market and sales with both dates",
+          "City",
+          price ? "Median price" : "Median days",
         );
     }
     if (["town", "period"].includes(id)) {
@@ -473,7 +528,14 @@ function build(all) {
           rows.length
             ? "Peak — " + leaders(months, (v) => fmt(v) + " sales")
             : "No sales in this year. All months tied at zero.",
-        ) + chart(months, (v) => fmt(v), "Closed sales by month · all prices");
+        ) +
+        chart(
+          months,
+          (v) => fmt(v),
+          "Closed sales by month · all prices",
+          "Month",
+          "Sales",
+        );
     }
     if (["area", "budget", "minimum"].includes(id)) {
       const rows = valid.filter(
@@ -501,7 +563,10 @@ function build(all) {
           ? chart(
               bins,
               (v) => fmt(v),
-              "Sales by distance (miles) · median interval highlighted",
+              val("area") +
+                " · sales by distance (miles) · median interval highlighted",
+              "Miles",
+              "Sales",
               "hist",
             )
           : "");
@@ -538,7 +603,17 @@ function build(all) {
         fillOpacity: 1,
       })
         .addTo(map)
-        .bindTooltip(name)
+        .bindTooltip(
+          name +
+            "<br>" +
+            money(prices.find((r) => r.name === name).v) +
+            " median · all years",
+          { direction: "auto" },
+        )
+        .on("mouseover", (e) => e.target.setStyle({ weight: 4 }))
+        .on("mouseout", (e) =>
+          e.target.setStyle({ weight: name === val("city") ? 3 : 2 }),
+        )
         .on("click", () => {
           el("city").value = name;
           map.setView(p, 11);
@@ -548,6 +623,8 @@ function build(all) {
       return p;
     });
     map.fitBounds(points, { padding: [15, 15] });
+    if (markers[val("city")]) map.setView(markers[val("city")].getLatLng(), 11);
+    new ResizeObserver(() => map.invalidateSize()).observe(el("map"));
     el("reset").addEventListener("click", () =>
       map.fitBounds(points, { padding: [15, 15] }),
     );
@@ -579,4 +656,66 @@ fitContents();
 compact.addEventListener("change", fitContents);
 contents.addEventListener("click", (event) => {
   if (compact.matches && event.target.closest("a")) contents.open = false;
+});
+
+// One floating label serves all charts, including rows rebuilt by filters.
+const tip = document.createElement("div");
+tip.className = "chart-tip";
+tip.hidden = true;
+tip.setAttribute("aria-hidden", "true");
+document.body.append(tip);
+let activeRow, rowTop;
+function showRow(row) {
+  const chart = row.parentElement;
+  const label = document.createElement("strong");
+  label.textContent = row.firstElementChild.textContent;
+  const value = document.createElement("div");
+  value.textContent = row.lastElementChild.textContent;
+  tip.replaceChildren(label, chart.getAttribute("aria-label"), value);
+  tip.hidden = false;
+  const box = row.getBoundingClientRect();
+  activeRow = row;
+  rowTop = box.top;
+  const x = box.left + (box.width - tip.offsetWidth) / 2;
+  const y = box.top - tip.offsetHeight - 8;
+  tip.style.left =
+    Math.max(8, Math.min(x, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = (y < 60 ? box.bottom + 8 : y) + "px";
+}
+const hideTip = () => (tip.hidden = true);
+for (const event of ["focusin", "pointerover", "click"]) {
+  document.addEventListener(event, (e) => {
+    const row = e.target.closest(".bar-row");
+    if (row) showRow(row);
+    else hideTip();
+  });
+}
+document.addEventListener("pointerout", (e) => {
+  const row = e.target.closest(".bar-row");
+  if (row && !row.contains(e.relatedTarget)) hideTip();
+});
+document.addEventListener("focusout", hideTip);
+window.addEventListener("resize", hideTip);
+window.addEventListener(
+  "scroll",
+  () => {
+    if (!tip.hidden && activeRow.getBoundingClientRect().top !== rowTop)
+      hideTip();
+  },
+  true,
+);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideTip();
+  const row = e.target.closest(".bar-row");
+  if (!row || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const next =
+    e.key === "ArrowUp" ? row.previousElementSibling : row.nextElementSibling;
+  if (next) {
+    row.parentElement.querySelector('[tabindex="0"]').tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest" });
+    requestAnimationFrame(() => showRow(next));
+  }
 });
