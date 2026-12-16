@@ -1,13 +1,9 @@
-# Agent log
+# Campus Housing Report development log
 
-Add a dated entry each time you work with your AI coding agent, with the newest entry at the bottom. Each entry records what you asked the agent, what it produced, and what you checked or changed. Paste your key prompts in exactly as you typed them. Include at least one time the agent got something wrong, and how you caught it.
+The [commit history](https://github.com/sarahmarron/campustown-home-sales-site/commits/main/) records the work on the published report.
 
-Copy this outline for each entry:
-
-```markdown
-## YYYY-MM-DD: What you worked on
-
-- **Asked:** "Paste your prompt here."
-- **Agent produced:** What it made or changed.
-- **Checked or changed:** How you checked it, and what you fixed.
-```
+- [Part 1](https://github.com/sarahmarron/campustown-home-sales-site/pull/1) introduced the town price comparison.
+- [Part 2](https://github.com/sarahmarron/campustown-home-sales-site/pull/2) added ten questions, interactive exploration, methods and independent calculations.
+- [Design round 1](https://github.com/sarahmarron/campustown-home-sales-site/pull/3) introduced the report navigation, typography and paired themes.
+- [Design round 2](https://github.com/sarahmarron/campustown-home-sales-site/pull/4) refined the charts, map, tooltips and controls.
+- [Design round 3](docs/round-3-audit.md) checked responsiveness, accessibility and numerical results. A keyboard test caught a queued tooltip update that could undo Escape. The tooltip now updates immediately after arrow navigation.
